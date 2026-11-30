@@ -4,15 +4,17 @@ import path from 'node:path';
 import os from 'node:os';
 import yaml from 'js-yaml';
 import { slugifyFilePath } from '@quartz-community/utils';
+import { loadKbIgnore } from './kb-ignore.mjs';
 const source=process.env.KB_ADDR || 'content';
 const output=process.env.WIKI_OUTPUT_DIR || 'public';
+const ignored=loadKbIgnore(source).ignored;
 // The staging directory is derived only; the Markdown source remains unchanged.
 const staging=fs.mkdtempSync(path.join(os.tmpdir(),'kb-wiki-input-'));
 let malformed=0;
 function stage(dir,relative=''){
  for(const item of fs.readdirSync(dir,{withFileTypes:true})){
-  if(['.git','node_modules','.obsidian'].includes(item.name))continue;
   const file=path.join(dir,item.name),rel=path.join(relative,item.name),out=path.join(staging,rel);
+  if(rel==='.kbignore' || ignored(file))continue;
   if(item.isDirectory()){fs.mkdirSync(out,{recursive:true});stage(file,rel);continue;}
   if(!item.isFile())continue;
   fs.mkdirSync(path.dirname(out),{recursive:true});
@@ -35,7 +37,8 @@ try{
 const published=JSON.parse(fs.readFileSync(path.join(output,'static/contentIndex.json'),'utf8'));
 const sources={};
 function copy(dir) { for(const item of fs.readdirSync(dir,{withFileTypes:true})) {
- const file=path.join(dir,item.name);
+ const file=path.join(dir,item.name),rel=path.relative(source,file);
+ if(rel==='.kbignore' || ignored(file))continue;
  if(item.isDirectory()){copy(file);continue;}
  if(!item.isFile() || !file.endsWith('.md'))continue;
  const slug=slugifyFilePath(path.relative(source,file).replaceAll(path.sep,'/'));
